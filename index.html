@@ -105,7 +105,7 @@ const sorted=()=>order||(order=[...NAMES].sort((a,b)=>(sort==='missing'?have(a)/
 const SB_URL='https://hylcphwcshztfccficpf.supabase.co';
 const SB_KEY='sb_publishable_19Tx0iscVjY5zhXzR6qcog_dlpWZbcn';
 // Passer à false une fois ton compte créé
-const ALLOW_SIGNUP=true;
+const ALLOW_SIGNUP=false;
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const empty=()=>({stock:{},log:[]});
 let S=empty(),IMAGES={},imgRev=-1,user=null,tab='col',only=false,timer,dirty=false,imgKey,channel,poll,colOrder=null,colSort='site';

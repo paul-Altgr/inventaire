@@ -34,6 +34,9 @@ table{width:100%;border-collapse:collapse;background:var(--card)}td,th{border:1p
 .pic img{width:100%;height:100%;object-fit:contain}.pic:empty::after{content:'+';color:var(--mute)}
 mark{background:#ffd83d;color:#111}.row.hit{background:color-mix(in srgb,#ffd83d 22%,transparent)}.low{color:var(--no)!important}
 #login{max-width:320px;margin:20vh auto;padding:12px;display:grid;gap:10px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;max-width:min(92vw,420px)}dialog::backdrop{background:#000a}
+#ask label,#ask button{display:block;width:100%;margin-top:8px}#ask select{display:block;width:100%}
+#zoomimg{width:min(80vw,360px);height:auto;max-height:80vh}
 </style>
 </head>
 <body>
@@ -52,6 +55,15 @@ mark{background:#ffd83d;color:#111}.row.hit{background:color-mix(in srgb,#ffd83d
 </header>
 <main id="view"></main>
 </div>
+<dialog id="ask" aria-labelledby="asktitle">
+<h2 id="asktitle"></h2>
+<label>Niveau criminel <select id="level"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option></select></label>
+<p>Valeur de la caisse : <b id="askprice"></b></p>
+<button id="won">Caisse faite, argent gagné</button>
+<button id="lost">Caisse faite, mais argent perdu (tué)</button>
+<button id="cancel">Annuler</button>
+</dialog>
+<dialog id="zoom"><img id="zoomimg" src="data:," alt=""></dialog>
 <input id="file" type="file" accept="image/*" hidden>
 <div id="msg" hidden role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
@@ -122,34 +134,34 @@ const esc=t=>t.replace(/"/g,'&quot;');
 const query=()=>$('q').value.trim().toLowerCase();
 const mark=n=>{const q=query(),i=q?n.toLowerCase().indexOf(q):-1;return i<0?n:n.slice(0,i)+'<mark>'+n.slice(i,i+q.length)+'</mark>'+n.slice(i+q.length)};
 function image(key,path,cls=''){const src=IMAGES[key]||`https://robrun.info/${path}.webp`;
-return `<button class="pic ${cls}" data-img="${esc(key)}" title="Ajouter ou changer l’image" aria-label="Changer l’image : ${esc(key)}"><img src="${src}" alt="" loading="lazy" onerror="this.remove()"></button>`}
-function row(n,q){const h=have(n),u=C.filter(c=>c.items.some(i=>i[0]===n)).length,hit=query()&&n.toLowerCase().includes(query());
-const info=q?`Il en faut ${q}`:`Il en faut ${need[n]}, stock pour ${(h/need[n]).toLocaleString('fr-FR',{maximumFractionDigits:1})} caisse(s), ${u} collection${u>1?'s':''}`;
-return `<div class="row${hit?' hit':''}">${image(n,'shared/items/'+IMG[n])}<span>${mark(n)}<small class="${q&&h<q?'low':''}">${info}${shop.has(n)?', en magasin':''}</small></span><button data-n="${esc(n)}" data-d="-1" aria-label="Retirer 1">−</button><input type="number" min="0" inputmode="numeric" data-n="${esc(n)}" value="${h}" aria-label="${esc(n)}"><button data-n="${esc(n)}" data-d="1" aria-label="Ajouter 1">+</button></div>`}
+return `<button class="pic ${cls}" data-img="${esc(key)}" aria-label="Image : ${esc(key)}"><img src="${src}" alt="" loading="lazy" onerror="this.remove()"></button>`}
+function row(n,q){const h=have(n),m=q||need[n],hit=query()&&n.toLowerCase().includes(query());
+return `<div class="row${hit?' hit':''}">${image(n,'shared/items/'+IMG[n])}<span>${mark(n)}<small class="${h<m?'low':''}">${h}/${m}</small></span><button data-n="${esc(n)}" data-d="-1" aria-label="Retirer 1">−</button><input type="number" min="0" inputmode="numeric" data-n="${esc(n)}" value="${h}" aria-label="${esc(n)}"><button data-n="${esc(n)}" data-d="1" aria-label="Ajouter 1">+</button></div>`}
+const gallery=()=>[...SERIES.map((se,s)=>['Caisse '+se[0],'assets/cargo/collection_reward_cargo_'+BOX[s]]),...NAMES.map(n=>[n,'shared/items/'+IMG[n]])];
 function plan(){const st={...S.stock};let boxes=0,value=0;
 [...C].sort((a,b)=>b.price-a.price).forEach(c=>{const k=can(c,st);if(k>0){boxes+=k;value+=k*c.price;c.items.forEach(([n,q])=>st[n]-=k*q)}});return{boxes,value}}
 // L'ordre reste figé pendant les clics ; il est recalculé quand on change d'onglet ou de tri
 const colList=()=>colOrder||(colOrder=[...C].sort((a,b)=>colSort==='missing'?can(a)-can(b)||progress(a)-progress(b):0));
-function card(c){const k=can(c),s=c.s;return `<article style="--c:var(--s${s})"><div class="head">${image('Caisse '+c.serie,'assets/cargo/collection_reward_cargo_'+BOX[s],'box')}<div style="flex:1"><b>Collection ${c.n}</b><br><small>${c.box}, ${money(c.price*bonus())}</small></div><div class="big ${k?'ok':''}" title="Caisses faisables">×${k}</div></div>${c.items.map(i=>row(...i)).join('')}<button class="make" data-make="${C.indexOf(c)}" ${k?'':'disabled'}>J’ai fait une caisse</button></article>`}
+function card(c){const k=can(c),s=c.s;return `<article style="--c:var(--s${s})"><div class="head">${image('Caisse '+c.serie,'assets/cargo/collection_reward_cargo_'+BOX[s],'box')}<div style="flex:1"><b>Collection ${c.n}</b><br><small>${c.box}, ${money(c.price)}</small></div><div class="big ${k?'ok':''}" title="Caisses faisables">×${k}</div></div>${c.items.map(i=>row(...i)).join('')}<button class="make" data-make="${C.indexOf(c)}" ${k?'':'disabled'}>J’ai fait une caisse</button></article>`}
 function draw(){
 if(!user)return;
 if(document.activeElement?.matches('input[data-n]')){dirty=true;return}
 dirty=false;
 const q=query(),match=n=>n.toLowerCase().includes(q);
-$('tabs').innerHTML=[['col','Collections'],['inv','Inventaire'],['stat','Statistiques']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')+'<button id="out">Se déconnecter</button>';
+$('tabs').innerHTML=[['col','Collections'],['inv','Inventaire'],['stat','Statistiques'],['img','Images']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')+'<button id="out">Se déconnecter</button>';
 $('tools').hidden=tab==='stat';$('only').hidden=$('colsort').hidden=tab!=='col';$('sort').hidden=tab!=='inv';
 let h='';
 if(tab==='col'){SERIES.forEach((se,s)=>{const L=colList().filter(c=>c.s===s&&c.items.some(i=>match(i[0]))&&(!only||can(c)>0));
 if(L.length)h+=`<h2 style="--c:var(--s${s})">${se[0]}</h2><div class="grid">${L.map(card).join('')}</div>`});
 h=h||'<p>Aucune collection à afficher. Change la recherche ou retire le filtre.</p>'}
 else if(tab==='inv'){h='<div class="grid" style="margin-top:8px">'+sorted().filter(match).map(n=>`<div>${row(n)}</div>`).join('')+'</div>'}
-else{const p=plan(),gain=S.log.reduce((t,e)=>t+Number(e.value),0);
+else if(tab==='img'){h='<p>Clique sur une image pour la remplacer.</p><div class="grid">'+gallery().filter(([n])=>match(n)).map(([n,p])=>`<div class="row">${image(n,p)}<span>${mark(n)}</span></div>`).join('')+'</div>'}
+else{const p=plan(),sum=(L,lost)=>L.filter(e=>!!e.lost===lost).reduce((t,e)=>t+Number(e.value),0);
 const near=C.filter(c=>!can(c)&&progress(c)>0).sort((a,b)=>progress(b)-progress(a)).slice(0,5);
-h=`<p><label>Niveau criminel <select id="lvl">${[1,2,3,4,5].map((n,i)=>`<option value="${i}" ${lvl==i?'selected':''}>${n}</option>`).join('')}</select></label></p>
-<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',money(gain)],['Caisses faisables avec le stock',p.boxes],['Valeur de ces caisses',money(p.value*bonus())],['Objets en stock',Object.values(S.stock).reduce((a,b)=>a+b,0)]].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
-<h2>Par série</h2><table><tr><th>Série</th><th>Faites</th><th>Gains</th></tr>${SERIES.map((se,s)=>{const L=S.log.filter(e=>C[e.col]?.s===s);return `<tr><td>${se[0]}</td><td>${L.length}</td><td>${money(L.reduce((t,e)=>t+Number(e.value),0))}</td></tr>`}).join('')}</table>
+h=`<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',money(sum(S.log,false))],['Argent perdu',money(sum(S.log,true))],['Caisses perdues',S.log.filter(e=>e.lost).length],['Caisses faisables avec le stock',p.boxes],['Valeur de ces caisses (sans bonus)',money(p.value)],['Objets en stock',Object.values(S.stock).reduce((a,b)=>a+b,0)]].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
+<h2>Par série</h2><table><tr><th>Série</th><th>Faites</th><th>Gagné</th><th>Perdu</th></tr>${SERIES.map((se,s)=>{const L=S.log.filter(e=>C[e.col]?.s===s);return `<tr><td>${se[0]}</td><td>${L.length}</td><td>${money(sum(L,false))}</td><td>${money(sum(L,true))}</td></tr>`}).join('')}</table>
 <h2>Presque complètes</h2>${near.length?'<table>'+near.map(c=>`<tr><th>${title(c)}</th><td>Il manque : ${c.items.filter(([n,x])=>have(n)<x).map(([n,x])=>`${x-have(n)} × ${n}`).join(', ')}</td></tr>`).join('')+'</table>':'<p>Ajoute du stock pour voir les collections les plus avancées.</p>'}
-<h2>Historique</h2>${S.log.length?`<button data-undo="${S.log[0].id}">Annuler la dernière caisse</button><table>`+S.log.slice(0,15).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${money(e.value)}</td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
+<h2>Historique</h2>${S.log.length?`<button data-undo="${S.log[0].id}">Annuler la dernière caisse</button><table>`+S.log.slice(0,30).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${money(e.value)}${e.lost?' <b class="low">perdu</b>':''}</td><td><button data-lost="${e.id}" data-v="${e.lost?0:1}">${e.lost?'Finalement gagné':'Argent perdu'}</button></td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
 <div class="bar"><button data-reset>Tout remettre à zéro</button></div>`}
 $('view').innerHTML=h}
 function say(t){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(timer);timer=setTimeout(()=>m.hidden=true,4000)}
@@ -157,7 +169,7 @@ async function load(){if(!user||pending)return;const n=++seq,g=gen,uid=user.id;
 const stale=()=>n!==seq||g!==gen||pending||user?.id!==uid;
 try{const ok=r=>{if(r.error)throw r.error;return r.data};
 const stock=ok(await sb.from('stock').select('item,qty'));
-let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').select('id,col,value,made_at').order('id',{ascending:false}).range(from,from+999));log=log.concat(part);if(part.length<1000)break}
+let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').select('id,col,value,made_at,lost').order('id',{ascending:false}).range(from,from+999));log=log.concat(part);if(part.length<1000)break}
 const sync=ok(await sb.from('sync').select('img_rev').maybeSingle());
 const rev=sync?.img_rev||0;let images=null;
 if(rev!==imgRev)images=ok(await sb.from('images').select('item,data'));
@@ -173,7 +185,7 @@ chain=chain.then(async()=>{const{data,error}=await sb.rpc(fn,args);if(error)thro
 function start(u){if(user?.id===u.id)return;if(user)stop();user=u;$('login').hidden=true;$('app').hidden=false;$('view').innerHTML='<p>Chargement…</p>';
 channel=sb.channel('sync').on('postgres_changes',{event:'*',schema:'public',table:'sync',filter:'user_id=eq.'+u.id},load).subscribe(s=>{if(s==='SUBSCRIBED')load()});
 poll=setInterval(load,30000);load()}
-function stop(){user=null;clearInterval(poll);if(channel)sb.removeChannel(channel);channel=null;S=empty();IMAGES={};imgRev=-1;$('view').innerHTML='';$('app').hidden=true;$('login').hidden=false}
+function stop(){user=null;clearInterval(poll);if(channel)sb.removeChannel(channel);channel=null;S=empty();IMAGES={};imgRev=-1;$('view').innerHTML='';$('ask').close();$('zoom').close();$('app').hidden=true;$('login').hidden=false}
 sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>session?start(session.user):stop(),0));
 async function auth(signup){const email=$('email').value.trim(),password=$('pass').value;
 if(!email||!password){$('err').textContent='Saisis ton e-mail et ton mot de passe.';return}
@@ -187,19 +199,27 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 if(b.id==='out')sb.auth.signOut();
 else if(d.tab){tab=d.tab;order=colOrder=null;draw()}
 else if(b.id==='only'){only=!only;b.setAttribute('aria-pressed',only);draw()}
-else if(d.img){imgKey=d.img;$('file').click()}
+else if(d.img){const im=b.querySelector('img');if(tab==='img'){imgKey=d.img;$('file').click()}else if(im){$('zoomimg').src=im.src;$('zoomimg').alt=d.img;$('zoom').showModal()}}
 else if(!S.ready)return;
 else if(d.d){S.stock[d.n]=Math.max(0,have(d.n)+ +d.d);send('add_stock',{p_item:d.n,p_delta:+d.d});draw()}
-else if(d.make){const c=C[d.make];b.disabled=true;send('craft',{p_col:+d.make,p_value:Math.round(c.price*bonus()),p_items:Object.fromEntries(c.items)},title(c)+' : caisse faite, stock déduit.','Stock insuffisant : il a changé sur un autre appareil.')}
+else if(d.make){pendingCol=+d.make;$('level').value=lvl;$('asktitle').textContent=title(C[pendingCol]);price();$('ask').showModal()}
 else if(d.undo){b.disabled=true;send('undo_craft',{p_id:+d.undo},'Caisse annulée, objets rendus.','Cette caisse a déjà été annulée.')}
+else if(d.lost){b.disabled=true;send('set_lost',{p_id:+d.lost,p_lost:d.v==='1'},'Historique mis à jour.','Cette caisse n’existe plus.')}
 else if('reset'in d){if(d.sure){b.disabled=true;send('reset_all',{},'Stock et historique effacés.')}else{b.dataset.sure=1;b.textContent='Cliquer encore pour tout effacer'}}});
 document.addEventListener('change',e=>{const t=e.target;
 if(t.dataset.n){const v=Math.min(1e6,Math.max(0,Math.floor(+t.value)||0));S.stock[t.dataset.n]=v;send('set_stock',{p_item:t.dataset.n,p_qty:v})}
 else if(t.id==='sort'){sort=t.value;order=null;draw()}
 else if(t.id==='colsort'){colSort=t.value;colOrder=null;draw()}
-else if(t.id==='lvl'){lvl=+t.value;try{localStorage.setItem('robrun-niveau',lvl)}catch(e){}draw()}});
+else if(t.id==='level'){lvl=+t.value;try{localStorage.setItem('robrun-niveau',lvl)}catch(e){}price()}});
+let pendingCol=0;
+const price=()=>$('askprice').textContent=money(C[pendingCol].price*bonus());
+function craft(lost){const c=C[pendingCol];$('ask').close();if(!user||!S.ready)return;
+send('craft',{p_col:pendingCol,p_value:Math.round(c.price*bonus()),p_items:Object.fromEntries(c.items),p_lost:lost},title(c)+(lost?' : caisse faite, argent perdu.':' : caisse faite, argent gagné.'),'Stock insuffisant : il a changé sur un autre appareil.')}
+$('won').onclick=()=>craft(false);$('lost').onclick=()=>craft(true);
+$('cancel').onclick=()=>$('ask').close();
+$('zoom').onclick=()=>$('zoom').close();
 $('file').onchange=async e=>{const f=e.target.files[0],key=imgKey;e.target.value='';if(!f)return;
-try{const bmp=await createImageBitmap(f),r=96/Math.max(bmp.width,bmp.height),cv=document.createElement('canvas');cv.width=Math.max(1,bmp.width*r);cv.height=Math.max(1,bmp.height*r);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+try{const bmp=await createImageBitmap(f),r=Math.min(1,320/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');cv.width=Math.max(1,bmp.width*r);cv.height=Math.max(1,bmp.height*r);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
 const data=cv.toDataURL('image/webp',.85);IMAGES[key]=data;send('set_image',{p_item:key,p_data:data},'Image enregistrée.');draw()}catch(x){say('Ce fichier n’est pas une image lisible.')}};
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty)draw()},150));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});

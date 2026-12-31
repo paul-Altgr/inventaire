@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inventaire</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6e8e3;--card:#fafbf8;--ink:#1d2420;--mute:#5d6860;--line:#c3c9c0;--ok:#1f7a45;--no:#a5362b;--s0:#66705f;--s1:#22679c;--s2:#7a429c;--s3:#99690a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151a17;--card:#1f2622;--ink:#e8ece6;--mute:#9ba89f;--line:#38423b;--ok:#5fce8a;--no:#ef8a7d;--s0:#9aa890;--s1:#6cb4e8;--s2:#c491e4;--s3:#e5b445;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#151a17;--card:#1f2622;--ink:#e8ece6;--mute:#9ba89f;--line:#38423b;--ok:#5fce8a;--no:#ef8a7d;--s0:#9aa890;--s1:#6cb4e8;--s2:#c491e4;--s3:#e5b445;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,sans-serif}
+main,header{max-width:1100px;margin:auto;padding:12px}
+h1,h2,.big{font-family:'Big Shoulders Stencil Display',Impact,sans-serif;margin:0}
+h1{font-size:2.3rem}h2{font-size:1.6rem;margin:20px 0 8px;color:var(--c,var(--ink))}
+nav,.bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:6px 12px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px}
+article{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--c);padding:10px}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.big{font-size:2rem;color:var(--no)}.big.ok{color:var(--ok)}
+.row{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);padding:5px 0}
+.row span{flex:1;min-width:0}.row small{display:block;color:var(--mute)}
+.row button{width:34px;padding:4px 0}.row input{width:54px;padding:4px;text-align:center}
+.make{width:100%;margin-top:8px;font-weight:600;border-color:var(--c)}
+table{width:100%;border-collapse:collapse;background:var(--card)}td,th{border:1px solid var(--line);padding:6px;text-align:left}
+#msg{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:500px;margin:auto;background:var(--ink);color:var(--bg);padding:10px;border-radius:4px}
+#msg[hidden]{display:none}
+[hidden]{display:none!important}
+.row button.pic,button.pic{width:42px;height:42px;padding:0;flex:none;overflow:hidden}button.pic.box{width:56px;height:56px}
+.pic img{width:100%;height:100%;object-fit:contain}.pic:empty::after{content:'+';color:var(--mute)}
+mark{background:#ffd83d;color:#111}.row.hit{background:color-mix(in srgb,#ffd83d 22%,transparent)}.low{color:var(--no)!important}
+#login{max-width:320px;margin:20vh auto;padding:12px;display:grid;gap:10px}
+</style>
+</head>
+<body>
+<form id="login">
+<input id="email" type="email" autocomplete="username" placeholder="E-mail" aria-label="E-mail">
+<input id="pass" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
+<button>Se connecter</button>
+<button type="button" id="signup">Créer un compte</button>
+<div id="err" role="alert"></div>
+</form>
+<div id="app" hidden>
+<header>
+<h1>Inventaire des collections</h1>
+<nav id="tabs"></nav>
+<div class="bar" id="tools"><input id="q" type="search" placeholder="Chercher un objet"><button id="only" aria-pressed="false">Faisables seulement</button><select id="colsort" aria-label="Trier les collections"><option value="site">Ordre du site</option><option value="missing">Ce qui manque le plus</option></select><select id="sort" aria-label="Trier l’inventaire"><option value="missing">Ce qui manque le plus</option><option value="name">Nom de A à Z</option></select></div>
+</header>
+<main id="view"></main>
+</div>
+<input id="file" type="file" accept="image/*" hidden>
+<div id="msg" hidden role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script>
+// Un objet par nom, quantité après *, $ = vendu en magasin
+const SERIES=[
+['Collections de base','Caisse de collection',50000,`Bouteille Black Pirate$|Bouteille Severka$|Bouteille Happy Forester|Alcool*10
+Bougies d'allumage|Phare de voiture$|DW-04$|Pièces automobiles*10
+Ration de campagne$|Télémètre laser$|Jumelles$|Set de mousquetons*10
+Kit de nettoyage d'arme$|Graisse pour armes$|Kit de poudre noire basique$|Pièces d'arme*10
+Boucles d'oreilles SUGI$|Montre PEGIUET$|Collier CHIPARDI$|Bijoux fantaisie*10
+Flacon contenant des compléments alimentaires$|Flacon contenant un vaccin$|Ophtalmoscope|Médicaments*10
+Électronique*10|Ordinateur portable AIR-P$|Smartphone G-FLOW$|Casque AIRHEADS$`],
+['Collections supplémentaires','Caisse de collection',50000,`Bouteille Fine Wine$|Bouteille Diamond Breeze|Bouteille Omega$|Alcool*10
+Autoradio bon marché|Caméra embarquée abordable|Dés suspendus|Pièces automobiles*10
+Set de mousquetons*10|Réchaud de camping$|Briquet Snap-Snap$|Mousqueton en acier$
+Gyroscope|Boussole moderne|Couteau de collection Imperial$|Pièces d'arme*10
+Boucles d'oreilles MAFFI$|Bague ALON GIA$|Collier ALON GIA$|Bijoux fantaisie*10
+Thermomètre$|Flacon contenant une drogue illégale|Préservatifs Burex$|Médicaments*10
+Électronique*10|Console Key-Ten-Do$|Casque MS MIC$|Smartphone D-MAX$`],
+['Collections spéciales','Caisse de collection rare',150000,`Figurine CollectiToy n° 3|Cigares Old Huba|Jeu de cartes Chroniques des cartes mystiques
+Bouteille Eclipse|Montre PENARAI|Collier REFIER
+Couteau de collection Cyber|Kit de poudre noire standard|Mousqueton renforcé
+Volant|Caméra embarquée|Ordinateur portable HUBRID$
+Statue de divinité|Flacon contenant un liquide|Glucomètre
+Console ZTX|Casque DS MAX|Bague MAFFI
+Bande dessinée DIGITAL SOUL|Parfum LACROCAS|Préservatifs Zipit
+Statue de divinité|Parfum pour voiture|Porte-clés de pilote
+Bouteille Old Pocket*4|Outil multifonction haut de gamme|Briquet RedOlive*2
+Kit professionnel de nettoyage d'armes|Graisse professionnelle pour armes|Chronographe balistique`],
+['Collections uniques','Caisse de collection unique',500000,`Couteau de collection Nightfall|Briquet SkyDragon|Parfum DUCHEE
+Ordinateur portable PD STATION|Figurine à tête branlante Pitbull|Bague FIERTÉ
+Réchaud de haute précision|Jeu de cartes Le choix du Joker|Kit de poudre noire raffiné
+Compresseur automobile haut de gamme|Téléphone Tuver|Jumelles tactiques modernes
+Bouteille Krystal Authority|Montre POLEX|Préservatifs Playgirl
+Casque Beat Head|Mousqueton tactique|Télécommande de drone
+Bande dessinée MASK|Collier PENARAI|Emblème de Royal Motors
+Magazine OPALINE|Boucles d'oreilles AMINA|Ampoule cosmétique
+Loupes dentaires|Graisse synthétique pour armes|Outil multifonction de collection
+CollectiToy x TA|Caméra embarquée haut de gamme|Carte avec Eason McKinley`]];
+const shop=new Set,C=[];
+SERIES.forEach(([serie,box,price,txt],s)=>txt.split('\n').forEach((l,i)=>C.push({s,serie,box,price,n:i+1,items:l.split('|').map(x=>{if(x.endsWith('$')){x=x.slice(0,-1);shop.add(x)}const[name,q]=x.split('*');return[name,+q||1]})})));
+const NAMES=[...new Set(C.flatMap(c=>c.items.map(i=>i[0])))];
+const IDS='alcohol_1 alcohol_8 alcohol_4 alcohol_box_1 car_parts_6 car_parts_2 car_parts_4 car_spare_parts_1 equipment_4 equipment_1 equipment_2 equip_carbine_1 weapon_cleaning_1 gun_grease_1 gunpowder_1 weaponparts_box_1 earrings_3 watch_1 necklace_5 jewelry_pouch_1 vial_1 vial_3 pharma_tools_6 pharma_pack_1 electronics_box_1 laptop_1 phone_1 headphones_1 alcohol_7 alcohol_3 alcohol_9 car_device_2 car_device_1 car_trinket_1 burner_1 lighter_1 equip_carbine_2 weapon_trinket_1 weapon_trinket_4 blade_1 earrings_4 ring_1 necklace_1 pharma_tools_1 vial_7 condoms_1 console_1 headphones_2 phone_2 toy_3 cigar_2 poker_cards_2 alcohol_6 watch_6 necklace_4 blade_4 gunpowder_2 equip_carbine_3 car_parts_5 car_device_3 laptop_3 antique_1 vial_2 pharma_tools_3 console_3 headphones_3 ring_5 comics_3 perfume_4 condoms_3 car_trinket_3 car_trinket_4 alcohol_10 equipment_10 lighter_3 weapon_cleaning_2 gun_grease_2 weapon_trinket_2 blade_5 lighter_5 perfume_5 laptop_4 car_trinket_5 ring_6 burner_3 poker_cards_5 gunpowder_3 car_parts_8 phone_5 equipment_7 alcohol_12 watch_5 condoms_5 headphones_5 equip_carbine_4 weapon_trinket_3 comics_5 necklace_6 car_parts_1 journal_5 earrings_2 vial_5 pharma_tools_5 gun_grease_3 equipment_11 toy_5 car_device_5 baseball_card_1'.split(' ');
+const IMG=Object.fromEntries(NAMES.map((n,i)=>[n,IDS[i]]));
+const BOX=[0,10,14,24];
+const pic=(path,cls='')=>`<img class="${cls}" src="https://robrun.info/${path}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+const need=Object.fromEntries(C.flatMap(c=>c.items));
+let sort='missing',order=null;
+const sorted=()=>order||(order=[...NAMES].sort((a,b)=>(sort==='missing'?have(a)/need[a]-have(b)/need[b]:0)||a.localeCompare(b,'fr')));
+const SB_URL='https://hylcphwcshztfccficpf.supabase.co';
+const SB_KEY='sb_publishable_19Tx0iscVjY5zhXzR6qcog_dlpWZbcn';
+// Passer à false une fois ton compte créé
+const ALLOW_SIGNUP=true;
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const empty=()=>({stock:{},log:[]});
+let S=empty(),IMAGES={},imgRev=-1,user=null,tab='col',only=false,timer,dirty=false,imgKey,channel,poll,colOrder=null,colSort='site';
+let chain=Promise.resolve(),pending=0,gen=0,seq=0,lvl=0;
+try{lvl=+localStorage.getItem('robrun-niveau')||0}catch(e){}
+const $=id=>document.getElementById(id);
+const have=(n,st=S.stock)=>st[n]||0;
+const can=(c,st)=>Math.min(...c.items.map(([n,q])=>Math.floor(have(n,st)/q)));
+const progress=c=>{const k=can(c);return c.items.reduce((t,[n,q])=>t+Math.min(1,have(n)/q-k),0)/c.items.length};
+const money=v=>Math.round(v).toLocaleString('fr-FR')+' $';
+const bonus=()=>1+[0,5,10,15,25][lvl]/100;
+const title=c=>c?`${c.serie} ${c.n}`:'Collection inconnue';
+const esc=t=>t.replace(/"/g,'&quot;');
+const query=()=>$('q').value.trim().toLowerCase();
+const mark=n=>{const q=query(),i=q?n.toLowerCase().indexOf(q):-1;return i<0?n:n.slice(0,i)+'<mark>'+n.slice(i,i+q.length)+'</mark>'+n.slice(i+q.length)};
+function image(key,path,cls=''){const src=IMAGES[key]||`https://robrun.info/${path}.webp`;
+return `<button class="pic ${cls}" data-img="${esc(key)}" title="Ajouter ou changer l’image" aria-label="Changer l’image : ${esc(key)}"><img src="${src}" alt="" loading="lazy" onerror="this.remove()"></button>`}
+function row(n,q){const h=have(n),u=C.filter(c=>c.items.some(i=>i[0]===n)).length,hit=query()&&n.toLowerCase().includes(query());
+const info=q?`Il en faut ${q}`:`Il en faut ${need[n]}, stock pour ${(h/need[n]).toLocaleString('fr-FR',{maximumFractionDigits:1})} caisse(s), ${u} collection${u>1?'s':''}`;
+return `<div class="row${hit?' hit':''}">${image(n,'shared/items/'+IMG[n])}<span>${mark(n)}<small class="${q&&h<q?'low':''}">${info}${shop.has(n)?', en magasin':''}</small></span><button data-n="${esc(n)}" data-d="-1" aria-label="Retirer 1">−</button><input type="number" min="0" inputmode="numeric" data-n="${esc(n)}" value="${h}" aria-label="${esc(n)}"><button data-n="${esc(n)}" data-d="1" aria-label="Ajouter 1">+</button></div>`}
+function plan(){const st={...S.stock};let boxes=0,value=0;
+[...C].sort((a,b)=>b.price-a.price).forEach(c=>{const k=can(c,st);if(k>0){boxes+=k;value+=k*c.price;c.items.forEach(([n,q])=>st[n]-=k*q)}});return{boxes,value}}
+// L'ordre reste figé pendant les clics ; il est recalculé quand on change d'onglet ou de tri
+const colList=()=>colOrder||(colOrder=[...C].sort((a,b)=>colSort==='missing'?can(a)-can(b)||progress(a)-progress(b):0));
+function card(c){const k=can(c),s=c.s;return `<article style="--c:var(--s${s})"><div class="head">${image('Caisse '+c.serie,'assets/cargo/collection_reward_cargo_'+BOX[s],'box')}<div style="flex:1"><b>Collection ${c.n}</b><br><small>${c.box}, ${money(c.price*bonus())}</small></div><div class="big ${k?'ok':''}" title="Caisses faisables">×${k}</div></div>${c.items.map(i=>row(...i)).join('')}<button class="make" data-make="${C.indexOf(c)}" ${k?'':'disabled'}>J’ai fait une caisse</button></article>`}
+function draw(){
+if(!user)return;
+if(document.activeElement?.matches('input[data-n]')){dirty=true;return}
+dirty=false;
+const q=query(),match=n=>n.toLowerCase().includes(q);
+$('tabs').innerHTML=[['col','Collections'],['inv','Inventaire'],['stat','Statistiques']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')+'<button id="out">Se déconnecter</button>';
+$('tools').hidden=tab==='stat';$('only').hidden=$('colsort').hidden=tab!=='col';$('sort').hidden=tab!=='inv';
+let h='';
+if(tab==='col'){SERIES.forEach((se,s)=>{const L=colList().filter(c=>c.s===s&&c.items.some(i=>match(i[0]))&&(!only||can(c)>0));
+if(L.length)h+=`<h2 style="--c:var(--s${s})">${se[0]}</h2><div class="grid">${L.map(card).join('')}</div>`});
+h=h||'<p>Aucune collection à afficher. Change la recherche ou retire le filtre.</p>'}
+else if(tab==='inv'){h='<div class="grid" style="margin-top:8px">'+sorted().filter(match).map(n=>`<div>${row(n)}</div>`).join('')+'</div>'}
+else{const p=plan(),gain=S.log.reduce((t,e)=>t+Number(e.value),0);
+const near=C.filter(c=>!can(c)&&progress(c)>0).sort((a,b)=>progress(b)-progress(a)).slice(0,5);
+h=`<p><label>Niveau criminel <select id="lvl">${[1,2,3,4,5].map((n,i)=>`<option value="${i}" ${lvl==i?'selected':''}>${n}</option>`).join('')}</select></label></p>
+<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',money(gain)],['Caisses faisables avec le stock',p.boxes],['Valeur de ces caisses',money(p.value*bonus())],['Objets en stock',Object.values(S.stock).reduce((a,b)=>a+b,0)]].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
+<h2>Par série</h2><table><tr><th>Série</th><th>Faites</th><th>Gains</th></tr>${SERIES.map((se,s)=>{const L=S.log.filter(e=>C[e.col]?.s===s);return `<tr><td>${se[0]}</td><td>${L.length}</td><td>${money(L.reduce((t,e)=>t+Number(e.value),0))}</td></tr>`}).join('')}</table>
+<h2>Presque complètes</h2>${near.length?'<table>'+near.map(c=>`<tr><th>${title(c)}</th><td>Il manque : ${c.items.filter(([n,x])=>have(n)<x).map(([n,x])=>`${x-have(n)} × ${n}`).join(', ')}</td></tr>`).join('')+'</table>':'<p>Ajoute du stock pour voir les collections les plus avancées.</p>'}
+<h2>Historique</h2>${S.log.length?`<button data-undo="${S.log[0].id}">Annuler la dernière caisse</button><table>`+S.log.slice(0,15).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${money(e.value)}</td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
+<div class="bar"><button data-reset>Tout remettre à zéro</button></div>`}
+$('view').innerHTML=h}
+function say(t){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(timer);timer=setTimeout(()=>m.hidden=true,4000)}
+async function load(){if(!user||pending)return;const n=++seq,g=gen,uid=user.id;
+const stale=()=>n!==seq||g!==gen||pending||user?.id!==uid;
+try{const ok=r=>{if(r.error)throw r.error;return r.data};
+const stock=ok(await sb.from('stock').select('item,qty'));
+let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').select('id,col,value,made_at').order('id',{ascending:false}).range(from,from+999));log=log.concat(part);if(part.length<1000)break}
+const sync=ok(await sb.from('sync').select('img_rev').maybeSingle());
+const rev=sync?.img_rev||0;let images=null;
+if(rev!==imgRev)images=ok(await sb.from('images').select('item,data'));
+if(stale())return;
+if(images){IMAGES=Object.fromEntries(images.map(r=>[r.item,r.data]));imgRev=rev}
+const first=!S.ready;S={stock:Object.fromEntries(stock.map(r=>[r.item,r.qty])),log,ready:true};
+if(first){order=null;colOrder=null}draw()}
+catch(e){say('Synchronisation impossible : '+e.message)}}
+// Les envois partent un par un, dans l'ordre des clics
+function send(fn,args,done,refused){pending++;gen++;
+chain=chain.then(async()=>{const{data,error}=await sb.rpc(fn,args);if(error)throw error;if(data===false)say(refused);else if(done)say(done)})
+.catch(e=>say('Non enregistré : '+e.message)).finally(()=>{if(--pending===0)load()})}
+function start(u){if(user?.id===u.id)return;if(user)stop();user=u;$('login').hidden=true;$('app').hidden=false;$('view').innerHTML='<p>Chargement…</p>';
+channel=sb.channel('sync').on('postgres_changes',{event:'*',schema:'public',table:'sync',filter:'user_id=eq.'+u.id},load).subscribe(s=>{if(s==='SUBSCRIBED')load()});
+poll=setInterval(load,30000);load()}
+function stop(){user=null;clearInterval(poll);if(channel)sb.removeChannel(channel);channel=null;S=empty();IMAGES={};imgRev=-1;$('view').innerHTML='';$('app').hidden=true;$('login').hidden=false}
+sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>session?start(session.user):stop(),0));
+async function auth(signup){const email=$('email').value.trim(),password=$('pass').value;
+if(!email||!password){$('err').textContent='Saisis ton e-mail et ton mot de passe.';return}
+$('err').textContent='';
+const{data,error}=await(signup?sb.auth.signUp({email,password}):sb.auth.signInWithPassword({email,password}));
+if(error)$('err').textContent=error.message;else if(signup&&!data.session)$('err').textContent='Compte créé. Confirme ton adresse avec l’e-mail reçu, puis connecte-toi.'}
+$('signup').hidden=!ALLOW_SIGNUP;
+$('login').addEventListener('submit',e=>{e.preventDefault();auth(false)});
+$('signup').onclick=()=>auth(true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!user)return;const d=b.dataset;
+if(b.id==='out')sb.auth.signOut();
+else if(d.tab){tab=d.tab;order=colOrder=null;draw()}
+else if(b.id==='only'){only=!only;b.setAttribute('aria-pressed',only);draw()}
+else if(d.img){imgKey=d.img;$('file').click()}
+else if(!S.ready)return;
+else if(d.d){S.stock[d.n]=Math.max(0,have(d.n)+ +d.d);send('add_stock',{p_item:d.n,p_delta:+d.d});draw()}
+else if(d.make){const c=C[d.make];b.disabled=true;send('craft',{p_col:+d.make,p_value:Math.round(c.price*bonus()),p_items:Object.fromEntries(c.items)},title(c)+' : caisse faite, stock déduit.','Stock insuffisant : il a changé sur un autre appareil.')}
+else if(d.undo){b.disabled=true;send('undo_craft',{p_id:+d.undo},'Caisse annulée, objets rendus.','Cette caisse a déjà été annulée.')}
+else if('reset'in d){if(d.sure){b.disabled=true;send('reset_all',{},'Stock et historique effacés.')}else{b.dataset.sure=1;b.textContent='Cliquer encore pour tout effacer'}}});
+document.addEventListener('change',e=>{const t=e.target;
+if(t.dataset.n){const v=Math.min(1e6,Math.max(0,Math.floor(+t.value)||0));S.stock[t.dataset.n]=v;send('set_stock',{p_item:t.dataset.n,p_qty:v})}
+else if(t.id==='sort'){sort=t.value;order=null;draw()}
+else if(t.id==='colsort'){colSort=t.value;colOrder=null;draw()}
+else if(t.id==='lvl'){lvl=+t.value;try{localStorage.setItem('robrun-niveau',lvl)}catch(e){}draw()}});
+$('file').onchange=async e=>{const f=e.target.files[0],key=imgKey;e.target.value='';if(!f)return;
+try{const bmp=await createImageBitmap(f),r=96/Math.max(bmp.width,bmp.height),cv=document.createElement('canvas');cv.width=Math.max(1,bmp.width*r);cv.height=Math.max(1,bmp.height*r);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+const data=cv.toDataURL('image/webp',.85);IMAGES[key]=data;send('set_image',{p_item:key,p_data:data},'Image enregistrée.');draw()}catch(x){say('Ce fichier n’est pas une image lisible.')}};
+document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty)draw()},150));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+$('q').addEventListener('input',draw);
+</script>
+</body>
+</html>

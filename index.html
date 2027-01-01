@@ -37,6 +37,9 @@ mark{background:#ffd83d;color:#111}.row.hit{background:color-mix(in srgb,#ffd83d
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;max-width:min(92vw,420px)}dialog::backdrop{background:#000a}
 #ask label,#ask button{display:block;width:100%;margin-top:8px}#ask select{display:block;width:100%}
 #zoomimg{width:min(80vw,360px);height:auto;max-height:80vh}
+.timer{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:4px;padding:8px;margin-bottom:8px}
+.timer span{flex:1 0 100%;font-weight:600;overflow-wrap:anywhere}.timer b{flex:1;font-size:1.6rem;font-variant-numeric:tabular-nums}
+.timer.done{background:#b3261e;border-color:#b3261e;color:#fff}
 </style>
 </head>
 <body>
@@ -53,6 +56,13 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <nav id="tabs"></nav>
 <div class="bar" id="tools"><input id="q" type="search" placeholder="Chercher un objet"><button id="only" aria-pressed="false">Faisables seulement</button><select id="colsort" aria-label="Trier les collections"><option value="site">Ordre du site</option><option value="missing">Ce qui manque le plus</option></select><select id="sort" aria-label="Trier l’inventaire"><option value="missing">Ce qui manque le plus</option><option value="name">Nom de A à Z</option></select></div>
 </header>
+<form id="timerform" class="bar" hidden>
+<input id="tname" maxlength="60" placeholder="Nom du timer" aria-label="Nom du timer">
+<select id="tcat" aria-label="Catégorie"><option value="0">Weed</option><option value="1">Colonie</option><option value="2">Métamphétamine</option></select>
+<input id="th" type="number" min="0" placeholder="Heures" aria-label="Heures" style="width:90px">
+<input id="tm" type="number" min="0" placeholder="Minutes" aria-label="Minutes" style="width:90px">
+<button>Lancer</button>
+</form>
 <main id="view"></main>
 </div>
 <dialog id="ask" aria-labelledby="asktitle">
@@ -148,13 +158,14 @@ if(!user)return;
 if(document.activeElement?.matches('input[data-n]')){dirty=true;return}
 dirty=false;
 const q=query(),match=n=>n.toLowerCase().includes(q);
-$('tabs').innerHTML=[['col','Collections'],['inv','Inventaire'],['stat','Statistiques'],['img','Images']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')+'<button id="out">Se déconnecter</button>';
-$('tools').hidden=tab==='stat';$('only').hidden=$('colsort').hidden=tab!=='col';$('sort').hidden=tab!=='inv';
+$('tabs').innerHTML=[['col','Collections'],['inv','Inventaire'],['stat','Statistiques'],['img','Images'],['tim','Timers'+(done()?` (${done()} fini${done()>1?'s':''})`:'')]].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')+'<button id="out">Se déconnecter</button>';
+$('tools').hidden=tab==='stat'||tab==='tim';$('timerform').hidden=tab!=='tim';$('only').hidden=$('colsort').hidden=tab!=='col';$('sort').hidden=tab!=='inv';
 let h='';
 if(tab==='col'){SERIES.forEach((se,s)=>{const L=colList().filter(c=>c.s===s&&c.items.some(i=>match(i[0]))&&(!only||can(c)>0));
 if(L.length)h+=`<h2 style="--c:var(--s${s})">${se[0]}</h2><div class="grid">${L.map(card).join('')}</div>`});
 h=h||'<p>Aucune collection à afficher. Change la recherche ou retire le filtre.</p>'}
 else if(tab==='inv'){h='<div class="grid" style="margin-top:8px">'+sorted().filter(match).map(n=>`<div>${row(n)}</div>`).join('')+'</div>'}
+else if(tab==='tim'){h=timersHtml()}
 else if(tab==='img'){h='<p>Clique sur une image pour la remplacer.</p><div class="grid">'+gallery().filter(([n])=>match(n)).map(([n,p])=>`<div class="row">${image(n,p)}<span>${mark(n)}</span></div>`).join('')+'</div>'}
 else{const p=plan(),sum=(L,lost)=>L.filter(e=>!!e.lost===lost).reduce((t,e)=>t+Number(e.value),0);
 const near=C.filter(c=>!can(c)&&progress(c)>0).sort((a,b)=>progress(b)-progress(a)).slice(0,5);
@@ -164,6 +175,17 @@ h=`<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',m
 <h2>Historique</h2>${S.log.length?`<button data-undo="${S.log[0].id}">Annuler la dernière caisse</button><table>`+S.log.slice(0,30).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${money(e.value)}${e.lost?' <b class="low">perdu</b>':''}</td><td><button data-lost="${e.id}" data-v="${e.lost?0:1}">${e.lost?'Finalement gagné':'Argent perdu'}</button></td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
 <div class="bar"><button data-reset>Tout remettre à zéro</button></div>`}
 $('view').innerHTML=h}
+const CATS=['Weed','Colonie','Métamphétamine'];
+let T=[],offset=0;
+const now=()=>Date.now()+offset;
+const left=t=>Date.parse(t.ends_at)-now();
+const done=()=>T.filter(t=>left(t)<=0).length;
+const clean=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const clock=ms=>{if(ms<=0)return 'TERMINÉ';const x=Math.ceil(ms/1000),p=v=>String(v).padStart(2,'0');return `${Math.floor(x/3600)}:${p(Math.floor(x/60)%60)}:${p(x%60)}`};
+const timersHtml=()=>'<div class="grid">'+CATS.map((c,i)=>{const L=T.filter(t=>t.category===i).sort((a,b)=>left(a)-left(b));return `<section><h2>${c}</h2>${L.map(t=>`<div class="timer${left(t)<=0?' done':''}" data-end="${Date.parse(t.ends_at)}"><span>${clean(t.name)}</span><b>${clock(left(t))}</b><button data-restart="${t.id}">Relancer</button><button data-del="${t.id}">Supprimer</button></div>`).join('')||'<p>Aucun timer.</p>'}</section>`}).join('')+'</div>';
+let lastDone=0;
+setInterval(()=>{if(!user)return;document.querySelectorAll('[data-end]').forEach(el=>{const ms=el.dataset.end-now();el.querySelector('b').textContent=clock(ms);el.classList.toggle('done',ms<=0)});
+const d=done();if(d!==lastDone){lastDone=d;document.title=d?`(${d}) Timer terminé`:'Inventaire';draw()}},1000);
 function say(t){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(timer);timer=setTimeout(()=>m.hidden=true,4000)}
 async function load(){if(!user||pending)return;const n=++seq,g=gen,uid=user.id;
 const stale=()=>n!==seq||g!==gen||pending||user?.id!==uid;
@@ -173,7 +195,10 @@ let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').sel
 const sync=ok(await sb.from('sync').select('img_rev').maybeSingle());
 const rev=sync?.img_rev||0;let images=null;
 if(rev!==imgRev)images=ok(await sb.from('images').select('item,data'));
+const timers=await sb.from('timers').select('id,category,name,ends_at');
+const clockNow=await sb.rpc('server_now');
 if(stale())return;
+T=timers.data||[];if(clockNow.data)offset=Date.parse(clockNow.data)-Date.now();
 if(images){IMAGES=Object.fromEntries(images.map(r=>[r.item,r.data]));imgRev=rev}
 const first=!S.ready;S={stock:Object.fromEntries(stock.map(r=>[r.item,r.qty])),log,ready:true};
 if(first){order=null;colOrder=null}draw()}
@@ -185,7 +210,7 @@ chain=chain.then(async()=>{const{data,error}=await sb.rpc(fn,args);if(error)thro
 function start(u){if(user?.id===u.id)return;if(user)stop();user=u;$('login').hidden=true;$('app').hidden=false;$('view').innerHTML='<p>Chargement…</p>';
 channel=sb.channel('sync').on('postgres_changes',{event:'*',schema:'public',table:'sync',filter:'user_id=eq.'+u.id},load).subscribe(s=>{if(s==='SUBSCRIBED')load()});
 poll=setInterval(load,30000);load()}
-function stop(){user=null;clearInterval(poll);if(channel)sb.removeChannel(channel);channel=null;S=empty();IMAGES={};imgRev=-1;$('view').innerHTML='';$('ask').close();$('zoom').close();$('app').hidden=true;$('login').hidden=false}
+function stop(){user=null;clearInterval(poll);if(channel)sb.removeChannel(channel);channel=null;S=empty();IMAGES={};T=[];document.title='Inventaire';imgRev=-1;$('view').innerHTML='';$('ask').close();$('zoom').close();$('app').hidden=true;$('login').hidden=false}
 sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>session?start(session.user):stop(),0));
 async function auth(signup){const email=$('email').value.trim(),password=$('pass').value;
 if(!email||!password){$('err').textContent='Saisis ton e-mail et ton mot de passe.';return}
@@ -205,6 +230,8 @@ else if(d.d){S.stock[d.n]=Math.max(0,have(d.n)+ +d.d);send('add_stock',{p_item:d
 else if(d.make){pendingCol=+d.make;$('level').value=lvl;$('asktitle').textContent=title(C[pendingCol]);price();$('ask').showModal()}
 else if(d.undo){b.disabled=true;send('undo_craft',{p_id:+d.undo},'Caisse annulée, objets rendus.','Cette caisse a déjà été annulée.')}
 else if(d.lost){b.disabled=true;send('set_lost',{p_id:+d.lost,p_lost:d.v==='1'},'Historique mis à jour.','Cette caisse n’existe plus.')}
+else if(d.restart){b.disabled=true;send('restart_timer',{p_id:+d.restart},'Timer relancé.','Ce timer n’existe plus.')}
+else if(d.del){if(d.sure){b.disabled=true;send('delete_timer',{p_id:+d.del})}else{b.dataset.sure=1;b.textContent='Confirmer'}}
 else if('reset'in d){if(d.sure){b.disabled=true;send('reset_all',{},'Stock et historique effacés.')}else{b.dataset.sure=1;b.textContent='Cliquer encore pour tout effacer'}}});
 document.addEventListener('change',e=>{const t=e.target;
 if(t.dataset.n){const v=Math.min(1e6,Math.max(0,Math.floor(+t.value)||0));S.stock[t.dataset.n]=v;send('set_stock',{p_item:t.dataset.n,p_qty:v})}
@@ -218,6 +245,10 @@ send('craft',{p_col:pendingCol,p_value:Math.round(c.price*bonus()),p_items:Objec
 $('won').onclick=()=>craft(false);$('lost').onclick=()=>craft(true);
 $('cancel').onclick=()=>$('ask').close();
 $('zoom').onclick=()=>$('zoom').close();
+$('timerform').addEventListener('submit',e=>{e.preventDefault();
+const name=$('tname').value.trim(),seconds=Math.round((+$('th').value||0)*3600+(+$('tm').value||0)*60);
+if(!name||seconds<=0){say('Mets un nom et une durée.');return}
+send('add_timer',{p_cat:+$('tcat').value,p_name:name,p_seconds:seconds},'Timer lancé.');$('tname').value=''});
 $('file').onchange=async e=>{const f=e.target.files[0],key=imgKey;e.target.value='';if(!f)return;
 try{const bmp=await createImageBitmap(f),r=Math.min(1,320/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');cv.width=Math.max(1,bmp.width*r);cv.height=Math.max(1,bmp.height*r);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
 const data=cv.toDataURL('image/webp',.85);IMAGES[key]=data;send('set_image',{p_item:key,p_data:data},'Image enregistrée.');draw()}catch(x){say('Ce fichier n’est pas une image lisible.')}};

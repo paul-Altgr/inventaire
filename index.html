@@ -40,6 +40,8 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 .timer{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:4px;padding:8px;margin-bottom:8px}
 .timer span{flex:1 0 100%;font-weight:600;overflow-wrap:anywhere}.timer b{flex:1;font-size:1.6rem;font-variant-numeric:tabular-nums}
 .timer.done{background:#b3261e;border-color:#b3261e;color:#fff}
+button.crate{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#1f7a45;border-color:#1f7a45;color:#fff;padding:14px}.crate span{font-size:1.5rem;font-weight:600}
+#qty{display:block;width:100%}
 </style>
 </head>
 <body>
@@ -68,9 +70,10 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <dialog id="ask" aria-labelledby="asktitle">
 <h2 id="asktitle"></h2>
 <label>Niveau criminel <select id="level"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option></select></label>
-<p>Valeur de la caisse : <b id="askprice"></b></p>
-<button id="won">Caisse faite, argent gagné</button>
-<button id="lost">Caisse faite, mais argent perdu (tué)</button>
+<label>Combien de caisses (sur <span id="avail"></span>) <input id="qty" type="number" min="1" inputmode="numeric"></label>
+<p>Montant total : <b id="askprice"></b></p>
+<button id="won">Vendu, argent gagné</button>
+<button id="lost">Perdu (tué), argent perdu</button>
 <button id="cancel">Annuler</button>
 </dialog>
 <dialog id="zoom"><img id="zoomimg" src="data:," alt=""></dialog>
@@ -148,6 +151,8 @@ return `<button class="pic ${cls}" data-img="${esc(key)}" aria-label="Image : ${
 function row(n,q){const h=have(n),m=q||need[n],hit=query()&&n.toLowerCase().includes(query());
 return `<div class="row${hit?' hit':''}">${image(n,'shared/items/'+IMG[n])}<span>${mark(n)}<small class="${h<m?'low':''}">${h}/${m}</small></span><button data-n="${esc(n)}" data-d="-1" aria-label="Retirer 1">−</button><input type="number" min="0" inputmode="numeric" data-n="${esc(n)}" value="${h}" aria-label="${esc(n)}"><button data-n="${esc(n)}" data-d="1" aria-label="Ajouter 1">+</button></div>`}
 const gallery=()=>[...SERIES.map((se,s)=>['Caisse '+se[0],'assets/cargo/collection_reward_cargo_'+BOX[s]]),...NAMES.map(n=>[n,'shared/items/'+IMG[n]])];
+const unsold=i=>S.log.filter(e=>!e.sold&&e.col===i).length;
+const cratesHtml=()=>{const L=C.map((c,i)=>[c,i,unsold(i)]).filter(x=>x[2]);return '<h2>Mes caisses</h2>'+(L.length?'<div class="grid">'+L.map(([c,i,n])=>`<button class="crate" data-sell="${i}"><b>${title(c)}</b><span>×${n}</span></button>`).join('')+'</div>':'<p>Aucune caisse en attente de vente.</p>')};
 function plan(){const st={...S.stock};let boxes=0,value=0;
 [...C].sort((a,b)=>b.price-a.price).forEach(c=>{const k=can(c,st);if(k>0){boxes+=k;value+=k*c.price;c.items.forEach(([n,q])=>st[n]-=k*q)}});return{boxes,value}}
 // L'ordre reste figé pendant les clics ; il est recalculé quand on change d'onglet ou de tri
@@ -164,15 +169,15 @@ let h='';
 if(tab==='col'){SERIES.forEach((se,s)=>{const L=colList().filter(c=>c.s===s&&c.items.some(i=>match(i[0]))&&(!only||can(c)>0));
 if(L.length)h+=`<h2 style="--c:var(--s${s})">${se[0]}</h2><div class="grid">${L.map(card).join('')}</div>`});
 h=h||'<p>Aucune collection à afficher. Change la recherche ou retire le filtre.</p>'}
-else if(tab==='inv'){h='<div class="grid" style="margin-top:8px">'+sorted().filter(match).map(n=>`<div>${row(n)}</div>`).join('')+'</div>'}
+else if(tab==='inv'){h=cratesHtml()+'<h2>Objets</h2><div class="grid" style="margin-top:8px">'+sorted().filter(match).map(n=>`<div>${row(n)}</div>`).join('')+'</div>'}
 else if(tab==='tim'){h=timersHtml()}
 else if(tab==='img'){h='<p>Clique sur une image pour la remplacer.</p><div class="grid">'+gallery().filter(([n])=>match(n)).map(([n,p])=>`<div class="row">${image(n,p)}<span>${mark(n)}</span></div>`).join('')+'</div>'}
-else{const p=plan(),sum=(L,lost)=>L.filter(e=>!!e.lost===lost).reduce((t,e)=>t+Number(e.value),0);
+else{const p=plan(),sum=(L,lost)=>L.filter(e=>e.sold&&!!e.lost===lost).reduce((t,e)=>t+Number(e.value),0);
 const near=C.filter(c=>!can(c)&&progress(c)>0).sort((a,b)=>progress(b)-progress(a)).slice(0,5);
-h=`<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',money(sum(S.log,false))],['Argent perdu',money(sum(S.log,true))],['Caisses perdues',S.log.filter(e=>e.lost).length],['Caisses faisables avec le stock',p.boxes],['Valeur de ces caisses (sans bonus)',money(p.value)],['Objets en stock',Object.values(S.stock).reduce((a,b)=>a+b,0)]].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
+h=`<h2>Résumé</h2><table>${[['Caisses faites',S.log.length],['Argent gagné',money(sum(S.log,false))],['Argent perdu',money(sum(S.log,true))],['Caisses en stock',S.log.filter(e=>!e.sold).length],['Caisses perdues',S.log.filter(e=>e.lost).length],['Caisses faisables avec le stock',p.boxes],['Valeur de ces caisses (sans bonus)',money(p.value)],['Objets en stock',Object.values(S.stock).reduce((a,b)=>a+b,0)]].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
 <h2>Par série</h2><table><tr><th>Série</th><th>Faites</th><th>Gagné</th><th>Perdu</th></tr>${SERIES.map((se,s)=>{const L=S.log.filter(e=>C[e.col]?.s===s);return `<tr><td>${se[0]}</td><td>${L.length}</td><td>${money(sum(L,false))}</td><td>${money(sum(L,true))}</td></tr>`}).join('')}</table>
 <h2>Presque complètes</h2>${near.length?'<table>'+near.map(c=>`<tr><th>${title(c)}</th><td>Il manque : ${c.items.filter(([n,x])=>have(n)<x).map(([n,x])=>`${x-have(n)} × ${n}`).join(', ')}</td></tr>`).join('')+'</table>':'<p>Ajoute du stock pour voir les collections les plus avancées.</p>'}
-<h2>Historique</h2>${S.log.length?`<button data-undo="${S.log[0].id}">Annuler la dernière caisse</button><table>`+S.log.slice(0,30).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${money(e.value)}${e.lost?' <b class="low">perdu</b>':''}</td><td><button data-lost="${e.id}" data-v="${e.lost?0:1}">${e.lost?'Finalement gagné':'Argent perdu'}</button></td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
+<h2>Historique</h2>${S.log.some(e=>!e.sold)?`<button data-undo="${S.log.find(e=>!e.sold).id}">Annuler la dernière caisse non vendue</button>`:''}${S.log.length?'<table>'+S.log.slice(0,30).map(e=>`<tr><td>${new Date(e.made_at).toLocaleString('fr-FR')}</td><td>${title(C[e.col])}</td><td>${!e.sold?'En stock':money(e.value)+(e.lost?' <b class="low">perdu</b>':'')}</td><td>${e.sold?`<button data-lost="${e.id}" data-v="${e.lost?0:1}">${e.lost?'Finalement gagné':'Argent perdu'}</button>`:''}</td></tr>`).join('')+'</table>':'<p>Aucune caisse faite pour le moment.</p>'}
 <div class="bar"><button data-reset>Tout remettre à zéro</button></div>`}
 $('view').innerHTML=h}
 const CATS=['Weed','Colonie','Métamphétamine'];
@@ -191,7 +196,7 @@ async function load(){if(!user||pending)return;const n=++seq,g=gen,uid=user.id;
 const stale=()=>n!==seq||g!==gen||pending||user?.id!==uid;
 try{const ok=r=>{if(r.error)throw r.error;return r.data};
 const stock=ok(await sb.from('stock').select('item,qty'));
-let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').select('id,col,value,made_at,lost').order('id',{ascending:false}).range(from,from+999));log=log.concat(part);if(part.length<1000)break}
+let log=[];for(let from=0;;from+=1000){const part=ok(await sb.from('crafts').select('id,col,value,made_at,lost,sold').order('id',{ascending:false}).range(from,from+999));log=log.concat(part);if(part.length<1000)break}
 const sync=ok(await sb.from('sync').select('img_rev').maybeSingle());
 const rev=sync?.img_rev||0;let images=null;
 if(rev!==imgRev)images=ok(await sb.from('images').select('item,data'));
@@ -227,7 +232,8 @@ else if(b.id==='only'){only=!only;b.setAttribute('aria-pressed',only);draw()}
 else if(d.img){const im=b.querySelector('img');if(tab==='img'){imgKey=d.img;$('file').click()}else if(im){$('zoomimg').src=im.src;$('zoomimg').alt=d.img;$('zoom').showModal()}}
 else if(!S.ready)return;
 else if(d.d){S.stock[d.n]=Math.max(0,have(d.n)+ +d.d);send('add_stock',{p_item:d.n,p_delta:+d.d});draw()}
-else if(d.make){pendingCol=+d.make;$('level').value=lvl;$('asktitle').textContent=title(C[pendingCol]);price();$('ask').showModal()}
+else if(d.make){const c=C[d.make];b.disabled=true;send('craft',{p_col:+d.make,p_value:c.price,p_items:Object.fromEntries(c.items),p_lost:false},title(c)+' : caisse ajoutée à l’inventaire.','Stock insuffisant : il a changé sur un autre appareil.')}
+else if(d.sell){pendingCol=+d.sell;const n=unsold(pendingCol);$('level').value=lvl;$('qty').max=n;$('qty').value=1;$('asktitle').textContent=title(C[pendingCol]);$('avail').textContent=n;price();$('ask').showModal()}
 else if(d.undo){b.disabled=true;send('undo_craft',{p_id:+d.undo},'Caisse annulée, objets rendus.','Cette caisse a déjà été annulée.')}
 else if(d.lost){b.disabled=true;send('set_lost',{p_id:+d.lost,p_lost:d.v==='1'},'Historique mis à jour.','Cette caisse n’existe plus.')}
 else if(d.restart){b.disabled=true;send('restart_timer',{p_id:+d.restart},'Timer relancé.','Ce timer n’existe plus.')}
@@ -239,10 +245,11 @@ else if(t.id==='sort'){sort=t.value;order=null;draw()}
 else if(t.id==='colsort'){colSort=t.value;colOrder=null;draw()}
 else if(t.id==='level'){lvl=+t.value;try{localStorage.setItem('robrun-niveau',lvl)}catch(e){}price()}});
 let pendingCol=0;
-const price=()=>$('askprice').textContent=money(C[pendingCol].price*bonus());
-function craft(lost){const c=C[pendingCol];$('ask').close();if(!user||!S.ready)return;
-send('craft',{p_col:pendingCol,p_value:Math.round(c.price*bonus()),p_items:Object.fromEntries(c.items),p_lost:lost},title(c)+(lost?' : caisse faite, argent perdu.':' : caisse faite, argent gagné.'),'Stock insuffisant : il a changé sur un autre appareil.')}
-$('won').onclick=()=>craft(false);$('lost').onclick=()=>craft(true);
+const qty=()=>Math.min(unsold(pendingCol),Math.max(1,Math.floor(+$('qty').value)||1));
+const price=()=>$('askprice').textContent=money(Math.round(C[pendingCol].price*bonus())*qty());
+function sell(lost){const n=qty();$('ask').close();if(!user||!n)return;
+send('sell_crates',{p_col:pendingCol,p_qty:n,p_value:Math.round(C[pendingCol].price*bonus()),p_lost:lost},n+(lost?' caisse(s) perdue(s).':' caisse(s) vendue(s).'),'Ces caisses ne sont plus disponibles : l’inventaire a changé sur un autre appareil.')}
+$('won').onclick=()=>sell(false);$('lost').onclick=()=>sell(true);$('qty').oninput=price;
 $('cancel').onclick=()=>$('ask').close();
 $('zoom').onclick=()=>$('zoom').close();
 $('timerform').addEventListener('submit',e=>{e.preventDefault();
